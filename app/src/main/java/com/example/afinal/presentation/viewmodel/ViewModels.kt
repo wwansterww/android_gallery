@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.afinal.domain.model.MediaItem
+import com.example.afinal.domain.model.MediaType
 import com.example.afinal.domain.usecase.*
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.ktx.auth
@@ -24,7 +25,7 @@ data class FoldersUiState(
     val imageCount: Int = 0,
     val videoCount: Int = 0,
     val favoriteCount: Int = 0,
-    val appTitle: String = "Gallery",   // from Remote Config
+    val appTitle: String = "Gallery",
     val isLoading: Boolean = true
 )
 
@@ -39,15 +40,21 @@ class FoldersViewModel(
     init {
         loadRemoteConfig()
         viewModelScope.launch {
-            combine(getAllMedia(), getFavorites()) { all, favs ->
-                FoldersUiState(
-                    imageCount = all.count { it.type == com.example.afinal.domain.model.MediaType.IMAGE },
-                    videoCount = all.count { it.type == com.example.afinal.domain.model.MediaType.VIDEO },
-                    favoriteCount = favs.size,
-                    appTitle = _uiState.value.appTitle,
-                    isLoading = false
-                )
-            }.collect { _uiState.value = it }
+            // Каждый раз когда MediaStore обновляется — пересчитываем счётчики
+            getAllMedia().collect { all ->
+                _uiState.update { current ->
+                    current.copy(
+                        imageCount = all.count { it.type == MediaType.IMAGE },
+                        videoCount = all.count { it.type == MediaType.VIDEO },
+                        isLoading = false
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            getFavorites().collect { favs ->
+                _uiState.update { it.copy(favoriteCount = favs.size) }
+            }
         }
     }
 
@@ -57,42 +64,20 @@ class FoldersViewModel(
         remoteConfig.setDefaultsAsync(mapOf("app_title" to "Gallery"))
         remoteConfig.fetchAndActivate().addOnCompleteListener { task ->
             if (task.isSuccessful) {
-                val title = remoteConfig.getString("app_title")
-                _uiState.update { it.copy(appTitle = title) }
+                _uiState.update { it.copy(appTitle = remoteConfig.getString("app_title")) }
             }
         }
     }
 }
 
-// ─── Images ─────────────────────────────────────────────────────────────────
+// ─── Shared state ────────────────────────────────────────────────────────────
 
 data class MediaListUiState(
     val items: List<MediaItem> = emptyList(),
     val isLoading: Boolean = true
 )
 
-class ImagesViewModel(
-    private val getImages: GetImagesUseCase,
-    private val toggleFavorite: ToggleFavoriteUseCase
-) : ViewModel() {
-
-    private val _uiState = MutableStateFlow(MediaListUiState())
-    val uiState: StateFlow<MediaListUiState> = _uiState.asStateFlow()
-
-    init {
-        viewModelScope.launch {
-            getImages().collect { items ->
-                _uiState.value = MediaListUiState(items = items, isLoading = false)
-            }
-        }
-    }
-
-    fun onToggleFavorite(id: String) {
-        viewModelScope.launch { toggleFavorite(id) }
-    }
-}
-
-// ─── Videos ─────────────────────────────────────────────────────────────────
+// ─── Videos ──────────────────────────────────────────────────────────────────
 
 class VideosViewModel(
     private val getVideos: GetVideosUseCase,
@@ -115,7 +100,7 @@ class VideosViewModel(
     }
 }
 
-// ─── Favorites ──────────────────────────────────────────────────────────────
+// ─── Favorites ───────────────────────────────────────────────────────────────
 
 class FavoritesViewModel(
     private val getFavorites: GetFavoritesUseCase,
@@ -138,7 +123,7 @@ class FavoritesViewModel(
     }
 }
 
-// ─── Detail ─────────────────────────────────────────────────────────────────
+// ─── Detail ──────────────────────────────────────────────────────────────────
 
 data class DetailUiState(
     val item: MediaItem? = null,
@@ -165,7 +150,7 @@ class DetailViewModel(
 
 data class MapUiState(
     val currentTime: String = "",
-    val latitude: Double = 43.2220,  // Almaty default
+    val latitude: Double = 43.2220,
     val longitude: Double = 76.8512
 )
 
@@ -176,9 +161,7 @@ class MapViewModel : ViewModel() {
 
     private val formatter = DateTimeFormatter.ofPattern("HH:mm:ss\ndd MMM yyyy")
 
-    init {
-        startClock()
-    }
+    init { startClock() }
 
     private fun startClock() {
         viewModelScope.launch {
@@ -209,10 +192,8 @@ class AuthViewModel(private val app: Application) : AndroidViewModel(app) {
     private val auth: FirebaseAuth = Firebase.auth
 
     private val _uiState = MutableStateFlow<AuthUiState>(
-        if (auth.currentUser != null)
-            AuthUiState.Success(auth.currentUser?.email)
-        else
-            AuthUiState.Idle
+        if (auth.currentUser != null) AuthUiState.Success(auth.currentUser?.email)
+        else AuthUiState.Idle
     )
     val uiState: StateFlow<AuthUiState> = _uiState.asStateFlow()
 

@@ -1,7 +1,10 @@
 package com.example.afinal.presentation.screens.images
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +23,13 @@ fun ImagesScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
 
+    // Открывает галерею телефона для выбора фото
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { viewModel.addPhoto(it) }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -27,6 +37,11 @@ fun ImagesScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { picker.launch("image/*") }) {
+                        Icon(Icons.Default.Add, contentDescription = "Add photo")
                     }
                 }
             )

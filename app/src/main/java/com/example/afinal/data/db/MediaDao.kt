@@ -3,24 +3,26 @@ package com.example.afinal.data.db
 import androidx.room.*
 import kotlinx.coroutines.flow.Flow
 
+// Хранит только избранное — реальные медиа читаются из MediaStore
+@Entity(tableName = "favorites")
+data class FavoriteEntity(
+    @PrimaryKey val mediaId: String
+)
+
 @Dao
 interface MediaDao {
+    @Query("SELECT COUNT(*) > 0 FROM favorites WHERE mediaId = :id")
+    suspend fun isFavorite(id: String): Boolean
 
-    @Query("SELECT * FROM media_items")
-    fun getAllMedia(): Flow<List<MediaEntity>>
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun addFavorite(entity: FavoriteEntity)
 
-    @Query("SELECT * FROM media_items WHERE isFavorite = 1")
-    fun getFavorites(): Flow<List<MediaEntity>>
+    @Query("DELETE FROM favorites WHERE mediaId = :id")
+    suspend fun removeFavorite(id: String)
 
-    @Query("SELECT * FROM media_items WHERE id = :id")
-    suspend fun getById(id: String): MediaEntity?
+    @Query("SELECT mediaId FROM favorites")
+    fun getAllFavoriteIds(): Flow<List<String>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAll(items: List<MediaEntity>)
-
-    @Query("UPDATE media_items SET isFavorite = NOT isFavorite WHERE id = :id")
-    suspend fun toggleFavorite(id: String)
-
-    @Query("SELECT COUNT(*) FROM media_items")
-    suspend fun count(): Int
+    // Convenience
+    suspend fun addFavorite(id: String) = addFavorite(FavoriteEntity(id))
 }

@@ -1,6 +1,7 @@
 package com.example.afinal.presentation.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +29,13 @@ fun MediaGrid(
     onToggleFavorite: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (items.isEmpty()) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text("No media found", style = MaterialTheme.typography.titleMedium)
+        }
+        return
+    }
+
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize(),
@@ -52,77 +60,86 @@ private fun MediaGridItem(
     onToggleFavorite: () -> Unit
 ) {
     val shape = RoundedCornerShape(16.dp)
-    Card(
-        shape = shape,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp, pressedElevation = 6.dp),
+    val imageModel = when {
+        item.contentUri.isNotBlank() -> item.contentUri
+        item.resId != 0 -> item.resId
+        else -> null
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(shape)
-            .clickable(onClick = onClick)
     ) {
-        Box {
-            AsyncImage(
-                model = item.resId,
-                contentDescription = item.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+        // Фото — занимает весь Box, кликабельно
+        AsyncImage(
+            model = imageModel,
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(shape)
+        )
 
-            if (item.type == MediaType.VIDEO) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = Color.Black.copy(alpha = 0.45f),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.PlayCircleFilled,
-                            contentDescription = "Video",
-                            modifier = Modifier.padding(8.dp),
-                            tint = Color.White
-                        )
-                    }
-                }
-            }
-
-            // Favorite button
+        // Невидимый слой для клика по фото (всё кроме кнопки)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(end = 52.dp) // оставляем правый верхний угол для favourite
+        ) {
             Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.Black.copy(alpha = 0.3f),
+                color = Color.Transparent,
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-            ) {
-                IconButton(
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (item.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                        contentDescription = "Favorite",
-                        tint = if (item.isFavorite) Color(0xFFFF4D6D) else Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+                    .fillMaxSize(),
+                onClick = onClick
+            ) {}
+        }
 
-            // Title overlay
-            Surface(
-                color = Color.Black.copy(alpha = 0.5f),
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            ) {
-                Text(
-                    text = item.title,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                )
-            }
+        // Play icon для видео
+        if (item.type == MediaType.VIDEO) {
+            Icon(
+                Icons.Default.PlayCircleFilled,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(44.dp)
+                    .align(Alignment.Center),
+                tint = Color.White.copy(alpha = 0.9f)
+            )
+        }
+
+        // Favourite кнопка — отдельный Surface с onClick
+        Surface(
+            onClick = onToggleFavorite,
+            shape = RoundedCornerShape(50),
+            color = Color.Black.copy(alpha = 0.45f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(6.dp)
+                .size(40.dp)
+        ) {
+            Icon(
+                imageVector = if (item.isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                contentDescription = "Favorite",
+                tint = if (item.isFavorite) Color(0xFFFF4D6D) else Color.White,
+                modifier = Modifier.padding(8.dp)
+            )
+        }
+
+        // Title overlay внизу
+        Surface(
+            color = Color.Black.copy(0.5f),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = Color.White,
+                modifier = Modifier.padding(8.dp, 5.dp)
+            )
         }
     }
 }
